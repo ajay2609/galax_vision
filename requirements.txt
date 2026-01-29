@@ -1,0 +1,14 @@
+numpy
+scipy
+rasterio
+scikit-image
+pyyaml
+matplotlib
+pystac-client
+pystac
+odc-stac
+odc
+requests
+boto3
+s3fs
+asf-search

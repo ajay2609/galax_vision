@@ -1,0 +1,11 @@
+area:
+    center_lat: 19.345094
+    center_lon: 74.602578
+    delta: 0.02
+
+time:
+    start: '2024-01-15'
+    end: '2024-02-01'
+
+output:
+    root: './data/'
