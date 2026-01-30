@@ -31,7 +31,7 @@ def run_sentinel1_processing(s1_input: Path, out_root: Path, args):
     ensure_dir(s1_output)
 
     if not s1_input.exists():
-        raise FileNotFoundError(f"[S1] Data folder not found: {s1_input}")
+        raise FileNotFoundError(f"[Sentinel-1] Data folder not found: {s1_input}")
 
     start_row, start_col = args.start
     win = args.win_size
@@ -42,9 +42,9 @@ def run_sentinel1_processing(s1_input: Path, out_root: Path, args):
     )
 
     print("\n=== Sentinel-1 SAR Pipeline ===")
-    print("[S1] Input directory :", s1_input)
-    print("[S1] Output directory:", s1_output)
-    print("[S1] Read window     :", window)
+    print("[Sentinel-1] Input directory :", s1_input)
+    print("[Sentinel-1] Output directory:", s1_output)
+    print("[Sentinel-1] Read window     :", window)
     filenames = glob.glob(str(s1_input / "*.zip"))
     for f in filenames:
         sentinel1.process_sentinel1_zip(
@@ -58,7 +58,7 @@ def run_sentinel2_processing(s2_input: Path, out_root: Path, args):
     ensure_dir(s2_output)
 
     if not s2_input.exists():
-        raise FileNotFoundError(f"[S2] Data folder not found: {s2_input}")
+        raise FileNotFoundError(f"[Sentinel-2] Data folder not found: {s2_input}")
 
     scenes = sentinel2.find_scenes(
         s2_input,
@@ -66,14 +66,14 @@ def run_sentinel2_processing(s2_input: Path, out_root: Path, args):
     )
 
     print("\n=== Sentinel-2 Optical Pipeline ===")
-    print("[S2] Input directory :", s2_input)
-    print("[S2] Output directory:", s2_output)
+    print("[Sentinel-2] Input directory :", s2_input)
+    print("[Sentinel-2] Output directory:", s2_output)
 
     if not scenes:
-        print("[S2] No Sentinel-2 scenes found")
+        print("[Sentinel-2] No Sentinel-2 scenes found")
         return
 
-    print(f"[S2] Found {len(scenes)} scene(s)")
+    print(f"[Sentinel-2] Found {len(scenes)} scene(s)")
 
     for scene in scenes:
         try:
@@ -83,7 +83,7 @@ def run_sentinel2_processing(s2_input: Path, out_root: Path, args):
                 brightness_thresh=args.brightness_thresh
             )
         except Exception as e:
-            print("[S2] Failed to process scene:", scene)
+            print("[Sentinel-2] Failed to process scene:", scene)
             print("     ", e)
 
 
@@ -142,7 +142,7 @@ def main(argv: List[str]) -> int:
         "--start", "-s",
         type=int,
         nargs=2,
-        default=[0, 0],
+        default=[6500, 6500],
         metavar=("ROW", "COL"),
         help=(
             "Starting pixel indices (row, col) for Sentinel-1 window.\n"
