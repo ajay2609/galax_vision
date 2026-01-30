@@ -1,15 +1,15 @@
 # Galax Vision
 
-An end-to-end pipeline for ingesting and processing Sentinel-1 SAR and Sentinel-2 optical satellite imagery.
+An end-to-end pipeline for downloading and processing Sentinel-1 SAR and Sentinel-2 optical satellite imagery for producing high-quality, analysis-ready datasets for downstream machine-learning,
+mapping, and geospatial analytics workflows.
 
 ## Overview
 
 Galax Vision automates the download and processing of satellite data for a configurable area of interest (AOI) and time range. The pipeline:
 
-1. **Downloads** Sentinel-1 GRD data from Alaska Satellite Facility (ASF)
-2. **Downloads** Sentinel-2 L2A data from AWS Earth Search STAC API
-3. **Processes** Sentinel-1 SAR imagery with Lee filtering and GLCM texture analysis
-4. **Processes** Sentinel-2 optical imagery with NDVI calculation and cloud masking
+1. **Downloads** Sentinel-1 GRD data from Alaska Satellite Facility (ASF) and Sentinel-2 L2A data from AWS Earth Search STAC API
+2. **Processes** Sentinel-1 SAR imagery with Lee filtering and GLCM texture analysis
+3. **Processes** Sentinel-2 optical imagery with NDVI calculation and cloud masking
 
 ## Features
 
@@ -17,11 +17,11 @@ Galax Vision automates the download and processing of satellite data for a confi
 - Reads VV and VH polarization bands from `.zip` archives
 - Converts linear scale to decibel (dB)
 - Applies Lee speckle filtering
-- Computes GLCM texture features (contrast, dissimilarity, homogeneity, energy, correlation, ASM)
-- Supports windowed processing for large scenes
+- Computes GLCM texture features (contrast, homogeneity, energy, correlation)
+- Allows windowed processing of the standard SAR Sentinel-1 images 
 
 ### Sentinel-2 Processing
-- Computes NDVI (Normalized Difference Vegetation Index)
+- Computes NDVI (Normalised Difference Vegetation Index)
 - Cloud masking using SCL (Scene Classification Layer) when available
 - Brightness-based cloud mask fallback
 - Exports RGB composites and individual bands
@@ -30,7 +30,7 @@ Galax Vision automates the download and processing of satellite data for a confi
 
 ```bash
 # Clone the repository
-git clone <repository-url>
+git clone https://github.com/ajay2609/galax_vision
 cd galax_vision
 
 # Install dependencies
@@ -43,7 +43,6 @@ This pipeline requires NASA Earthdata credentials to download Sentinel-1 data fr
 
 ```bash
 touch ~/.netrc
-chmod 600 ~/.netrc
 ```
 
 Add the following content to `~/.netrc`:
@@ -58,15 +57,15 @@ Replace `<your_username>` and `<your_password>` with your [NASA Earthdata](https
 
 ### Dependencies
 
-- `numpy`, `scipy` - Numerical operations
-- `rasterio` - Geospatial raster I/O
-- `scikit-image` - Image processing and GLCM features
-- `matplotlib` - Visualization and PNG export
-- `pystac-client`, `pystac`, `odc-stac` - STAC API access
-- `asf-search` - Alaska Satellite Facility data search/download
-- `boto3`, `s3fs` - AWS S3 access
-- `pyyaml` - Configuration parsing
-- `requests` - HTTP downloads
+- `numpy`, `scipy`
+- `rasterio` 
+- `scikit-image`
+- `matplotlib`  
+- `pystac-client`, `pystac`, `odc-stac` 
+- `asf-search` 
+- `boto3`, `s3fs` 
+- `pyyaml` 
+- `requests` 
 
 ## Configuration
 
@@ -76,7 +75,7 @@ Edit `config.yaml` to define your area of interest and time range:
 area:
   center_lat: 19.345094    # Center latitude of AOI
   center_lon: 74.602578    # Center longitude of AOI
-  delta: 0.02              # Half-size in degrees (creates a bounding box)
+  delta: 0.02              # Bounding box size in degrees 
 
 time:
   start: '2024-01-15'      # Start date (YYYY-MM-DD)
@@ -84,13 +83,6 @@ time:
 
 output:
   root: './data/'          # Root directory for downloaded data
-```
-
-Alternatively, you can specify explicit polygon coordinates:
-
-```yaml
-area:
-  coordinates: [[lon1, lat1], [lon2, lat2], ...]
 ```
 
 ## Usage
@@ -117,18 +109,18 @@ python run_pipeline.py [OPTIONS]
 | Option | Description |
 |--------|-------------|
 | `--config, -c` | Path to YAML configuration file (default: `./config.yaml`) |
-| `--output, -o` | Override output root directory |
-| `--start-date` | Override start date (YYYY-MM-DD) |
-| `--end` | Override end date (YYYY-MM-DD) |
+| `--output, -o` | Override output downloaded data directory |
+| `--start-date` | Override start date (YYYYMMDD) |
+| `--end` | Override end date (YYYYMMDD) |
 | `--center-lat` | Override AOI center latitude |
 | `--center-lon` | Override AOI center longitude |
-| `--delta` | Override AOI half-size in degrees |
+| `--delta` | Override AOI size in degrees |
 
 #### Sentinel-1 Options
 | Option | Description |
 |--------|-------------|
 | `--win-size, -w` | Window size in pixels (default: 2000) |
-| `--start, -s` | Starting pixel indices `ROW COL` (default: 0 0) |
+| `--start, -s` | Starting pixel indices `ROW COL` (default: 6500 6500) |
 
 #### Sentinel-2 Options
 | Option | Description |
@@ -147,7 +139,7 @@ python run_pipeline.py --center-lat 20.5 --center-lon 75.0 --delta 0.05 \
                        --start-date 2024-03-01 --end 2024-03-15
 
 # Process with smaller window for Sentinel-1
-python run_pipeline.py --win-size 1000 --start 500 500
+python run_pipeline.py --win-size 1000 --start 6500 6500
 
 # Custom output directory
 python run_pipeline.py --output /data/satellite_outputs
@@ -196,11 +188,3 @@ galax_vision/
 
 - **Sentinel-1**: Downloaded via [ASF (Alaska Satellite Facility)](https://asf.alaska.edu/)
 - **Sentinel-2**: Downloaded via [AWS Earth Search STAC API](https://earth-search.aws.element84.com/v1)
-
-## License
-
-[Add your license here]
-
-## Contributing
-
-[Add contribution guidelines here]
