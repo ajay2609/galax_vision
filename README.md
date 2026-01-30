@@ -144,6 +144,8 @@ python run_pipeline.py --win-size 1000 --start 6500 6500
 # Custom output directory
 python run_pipeline.py --output /data/satellite_outputs
 ```
+## Output
+Output for the default run can be found at https://drive.google.com/drive/folders/1BQiTxePjs0iQ-EX80OYakQuff7PFsohq
 
 ## Output Structure
 
