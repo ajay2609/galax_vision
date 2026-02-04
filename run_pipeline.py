@@ -41,10 +41,9 @@ def run_sentinel1_processing(s1_input: Path, out_root: Path, args):
         (start_col, start_col + win)
     )
 
-    print("\n=== Sentinel-1 SAR Pipeline ===")
-    print("[Sentinel-1] Input directory :", s1_input)
-    print("[Sentinel-1] Output directory:", s1_output)
-    print("[Sentinel-1] Read window     :", window)
+    logging.info("[Sentinel-1] Input directory : %s", s1_input)
+    logging.info("[Sentinel-1] Output directory: %s", s1_output)
+    logging.info("[Sentinel-1] Read window     : %s", window)
     filenames = glob.glob(str(s1_input / "*.zip"))
     for f in filenames:
         sentinel1.process_sentinel1_zip(
@@ -65,15 +64,14 @@ def run_sentinel2_processing(s2_input: Path, out_root: Path, args):
         recursive=args.recursive
     )
 
-    print("\n=== Sentinel-2 Optical Pipeline ===")
-    print("[Sentinel-2] Input directory :", s2_input)
-    print("[Sentinel-2] Output directory:", s2_output)
+    logging.info("[Sentinel-2] Input directory : %s", s2_input)
+    logging.info("[Sentinel-2] Output directory: %s", s2_output)
 
     if not scenes:
-        print("[Sentinel-2] No Sentinel-2 scenes found")
+        logging.info("[Sentinel-2] No Sentinel-2 scenes found")
         return
 
-    print(f"[Sentinel-2] Found {len(scenes)} scene(s)")
+    logging.info("[Sentinel-2] Found %d scene(s)", len(scenes))
 
     for scene in scenes:
         try:
@@ -83,8 +81,7 @@ def run_sentinel2_processing(s2_input: Path, out_root: Path, args):
                 brightness_thresh=args.brightness_thresh
             )
         except Exception as e:
-            print("[Sentinel-2] Failed to process scene:", scene)
-            print("     ", e)
+            logging.exception("[Sentinel-2] Failed to process scene: %s", scene)
 
 
 # ======================================================
@@ -171,7 +168,7 @@ def main(argv: List[str]) -> int:
     # ----------------------------
     # Load + override config
     # ----------------------------
-    print(Path(args.config))
+    logging.debug("Using config path: %s", Path(args.config))
     cfg = load_config(Path(args.config))
 
     if args.output:
@@ -219,7 +216,7 @@ def main(argv: List[str]) -> int:
     logging.info("Sentinel-1 processing complete.")
     
 
-    print("\nPipeline completed successfully.")
+    logging.info("Pipeline completed successfully.")
     return 0
 
 

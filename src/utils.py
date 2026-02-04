@@ -19,10 +19,22 @@ import logging
 
 logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
 
-def ensure_dir(path: str):
-	p = Path(path)
-	p.mkdir(parents=True, exist_ok=True)
-	return p
+def ensure_dir(path: str) -> Path:
+    """Ensure a directory exists and return a Path to it.
+
+    Parameters
+    ----------
+    path : str
+        Path to the directory to ensure exists. Can be a string or Path-like.
+
+    Returns
+    -------
+    pathlib.Path
+        A Path instance pointing to the directory (created if necessary).
+    """
+    p = Path(path)
+    p.mkdir(parents=True, exist_ok=True)
+    return p
 
 
 def save_numpy(path: str, arr: Any):
@@ -150,10 +162,6 @@ def count_geojson_datasets(geojson: Dict) -> int:
 		# fallback: if dict has keys, assume a single dataset (e.g., a single geometry)
 		return 1 if geojson else 0
 
-
-
-
-## Reading sentinel1 data from zip file
 def read_sentinel1_from_zip(
     zip_path: str,
     polarizations: Tuple[str, str] = ("VV", "VH"),
@@ -194,11 +202,26 @@ def read_sentinel1_from_zip(
     return out
 
 
-# -----------------------------
-# Lee filters
 def lee_filter_simple(img: np.ndarray, win: int = 7, looks: float = 1.0) -> np.ndarray:
     """
-    Simple Lee speckle filter.
+    Applies a Lee speckle filter to reduce noise in an image.
+
+    The Lee filter is designed to reduce speckle noise while preserving edges 
+    and fine details, making it suitable for radar and SAR image processing.
+
+    Parameters:
+    -----------
+    img : np.ndarray
+        Input image as a 2D NumPy array in floating-point format.
+    win : int, optional
+        Size of the square window for local statistics computation. Default is 7.
+    looks : float, optional
+        Number of looks, controlling the degree of smoothing. Default is 1.0.
+
+    Returns:
+    --------
+    np.ndarray
+        The filtered image as a 2D NumPy array.
     """
     img = img.astype(np.float32)
     mean = uniform_filter(img, win)
@@ -246,12 +269,14 @@ def refined_lee_filter(
             cbox[8, k:win-k, l] = 1
     cbox /= cbox.sum(axis=(1,2))[:, None, None]
 
+    # directional statistics
     ampf1 = np.zeros((9,) + img.shape)
     ampf2 = np.zeros((9,) + img.shape)
     for k in range(9):
         ampf1[k] = correlate(span**2, cbox[k])
         ampf2[k] = correlate(span, cbox[k])**2
 
+    # directionality
     samp = uniform_filter(span, win//2)
     grad = np.zeros((8,) + img.shape)
     xs = [+2,+2,0,-2,-2,-2,0,+2]
@@ -259,10 +284,12 @@ def refined_lee_filter(
     for k in range(8):
         grad[k] = np.abs(np.roll(np.roll(samp, ys[k], axis=0), xs[k], axis=1) / samp - 1)
 
+    # direction of maximum gradient
     magni = grad.max(axis=0)
     direc = grad.argmax(axis=0)
     direc[magni < threshold] = 8
 
+    # directional filtering
     out = np.zeros_like(img)
     for k in range(9):
         vary = (ampf1[k] - ampf2[k]).clip(1e-10)
@@ -276,8 +303,6 @@ def refined_lee_filter(
     return out
 
 
-# -----------------------------
-# GLCM
 def fast_glcm_features(
     img: np.ndarray,
     patch_size: int = 7,
@@ -296,16 +321,19 @@ def fast_glcm_features(
     else:
         img_q = ((img - img_min)/(img_max - img_min)*(levels-1)).astype(np.uint8)
 
+    #pad the image to extract patches at borders
     pad = patch_size // 2
     img_padded = np.pad(img_q, pad, mode='reflect')
     patches = view_as_windows(img_padded, (patch_size, patch_size))
     H, W, _, _ = patches.shape
 
+    # Initialize feature maps
     contrast_map = np.zeros((H,W), dtype=np.float32)
     homogeneity_map = np.zeros((H,W), dtype=np.float32)
     energy_map = np.zeros((H,W), dtype=np.float32)
     correlation_map = np.zeros((H,W), dtype=np.float32)
 
+    # Compute GLCM features for each patch
     patches_2d = patches.reshape(-1, patch_size, patch_size)
     for idx, patch in enumerate(patches_2d):
         glcm = graycomatrix(patch, distances=distances, angles=angles, levels=levels, symmetric=True, normed=True)
@@ -314,7 +342,11 @@ def fast_glcm_features(
         energy_map.flat[idx] = np.mean(graycoprops(glcm, 'energy'))
         correlation_map.flat[idx] = np.mean(graycoprops(glcm, 'correlation'))
 
-    logging.info(f"GLCM features computed: contrast min={contrast_map.min():.4f}, max={contrast_map.max():.4f}")
+    logging.info(f'contrast min={contrast_map.min():.4f}, max={contrast_map.max():.4f}')
+    logging.info(f'homogeneity min={homogeneity_map.min():.4f}, max={homogeneity_map.max():.4f}')
+    logging.info(f'energy min={energy_map.min():.4f}, max={energy_map.max():.4f}')
+    logging.info(f'correlation min={correlation_map.min():.4f}, max={correlation_map.max():.4f}')
+    logging.info(f"GLCM features computed")
     return {
         'contrast': contrast_map,
         'homogeneity': homogeneity_map,

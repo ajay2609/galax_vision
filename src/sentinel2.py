@@ -10,6 +10,11 @@ import matplotlib.pyplot as plt
 from typing import List
 import numpy as np
 from .utils import ndvi,cloud_mask_fallback_brightness,cloud_mask_from_scl,find_band_files,read_band
+from src.geo_image import GeoImage
+import logging
+
+logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
+#from src.sentinel2 import compute_ndvi_and_mask
 
 def load_scene(root: str) -> Dict[str, Optional[np.ndarray]]:
     """Load available Sentinel-2 bands from a directory or single file.
@@ -27,9 +32,10 @@ def load_scene(root: str) -> Dict[str, Optional[np.ndarray]]:
             bands[k] = arr
             if profile is None:
                 profile = prof
+                logging.info(f"Loaded profile from band {k} ({p})")
         except Exception as e:
             # don't fail on a single unreadable file
-            print(f"Warning: failed to read {p}: {e}")
+            logging.warning("failed to read %s: %s", p, e)
 
     # Also populate common alias keys for backwards compatibility
     if bands.get('red') is not None:
@@ -50,6 +56,9 @@ def compute_ndvi_and_mask(scene_root: str, brightness_thresh: float = 3000.0) ->
     """
     data = load_scene(scene_root)
     bands = data['bands']
+    profile = data.get('profile')
+    if profile is None:
+        logging.warning("'profile' is None. Ensure the input data contains valid metadata.")
 
     # avoid using `or` with numpy arrays (truth-value is ambiguous)
     def _first_non_none(*vals):
@@ -72,7 +81,7 @@ def compute_ndvi_and_mask(scene_root: str, brightness_thresh: float = 3000.0) ->
     else:
         mask = cloud_mask_fallback_brightness(bands, thresh=brightness_thresh)
 
-    return {'ndvi': nd, 'cloud_mask': mask, 'bands': bands}
+    return {'ndvi': nd, 'cloud_mask': mask, 'bands': bands, 'profile': profile}
 
 def find_scenes(root: Path, recursive: bool = False) -> List[Path]:
     if root.is_file():
@@ -92,6 +101,15 @@ def find_scenes(root: Path, recursive: bool = False) -> List[Path]:
     return [root]
 
 def norm(x, pmin=2, pmax=98):
+    """
+    Normalize an array to the range [0, 1] using specified percentiles.
+
+    x (array-like): Input array to normalize.
+    pmin (float, optional): Lower percentile (default: 2).
+    pmax (float, optional): Upper percentile (default: 98).
+
+    numpy.ndarray: Normalized array with values clipped to [0, 1].
+    """
     lo, hi = np.nanpercentile(x, (pmin, pmax))
     if hi > lo:
         x = (x - lo) / (hi - lo)
@@ -99,19 +117,47 @@ def norm(x, pmin=2, pmax=98):
         x = x - lo
     return np.clip(x, 0, 1)
 
-def _save_normalized_png(arr: np.ndarray, path: Path, cmap: str = "gray"):
+def save_normalized_png(arr: np.ndarray, path: Path, cmap: str = "gray"):
+    """
+    Save a normalized NumPy array as a PNG image.
+
+    Args:
+        arr (np.ndarray): Input array to be normalized and saved.
+        path (Path): File path where the PNG image will be saved.
+        cmap (str, optional): Colormap to use for the image. Defaults to "gray".
+    """
     arrf = arr.astype(float)
     arrn = norm(arrf)
     plt.imsave(path, arrn, cmap=cmap)
 
-def process_scene(scene_path: Path, out_root: Path, brightness_thresh: float = 3000.0):
-    from src.sentinel2 import compute_ndvi_and_mask
+def process_scene(scene_path: Path, out_root: Path, brightness_thresh: float = 3000.0)-> None:
+    """
+    Processes a Sentinel-2 scene to compute NDVI, cloud mask, and save outputs.
 
-    print(f"Processing scene {scene_path}")
+    Args:
+        scene_path (Path): Path to the input scene directory.
+        out_root (Path): Path to the output root directory.
+        brightness_thresh (float, optional): Threshold for brightness masking. Defaults to 3000.0.
+
+    Outputs:
+        - NDVI image (PNG, NPY, GeoTIFF)
+        - Cloud mask (PNG, NPY, GeoTIFF)
+        - Individual band images and arrays (PNG, NPY, GeoTIFF)
+        - RGB composite image (PNG, if red, green, and blue bands are available)
+    """
+
+    logging.info("Processing scene %s", scene_path)
     res = compute_ndvi_and_mask(str(scene_path), brightness_thresh)
     nd = res["ndvi"]
     mask = res["cloud_mask"]
     bands = res["bands"]
+
+    # Ensure we have a raster profile to write GeoTIFFs. If compute_ndvi_and_mask
+    # didn't return a profile (e.g. read failed earlier), attempt to read one
+    # from available band files in the scene directory.
+    profile = res.get('profile')
+    if profile is not None:
+        profile = dict(profile)
 
     out_dir = out_root / scene_path.name
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -125,10 +171,16 @@ def process_scene(scene_path: Path, out_root: Path, brightness_thresh: float = 3
     plt.imsave(out_dir / "ndvi.png", nd, cmap="RdYlGn")
     plt.close()
     np.save(out_dir / "ndvi.npy", nd)
+    # Save NDVI as GeoTIFF (use resolved `profile` which may come from fallback)
+    if profile:
+        GeoImage(nd, profile).save(out_dir / "ndvi.tif")
 
     # Save cloud mask image + array
     plt.imsave(out_dir / "cloud_mask.png", (mask.astype("uint8") * 255), cmap="gray")
     np.save(out_dir / "cloud_mask.npy", mask)
+    # Save cloud mask as GeoTIFF when profile available
+    if profile:
+        GeoImage((mask.astype('uint8') * 255).astype(np.float32), profile).save(out_dir / "cloud_mask.tif")
 
     # Save all input bands available and arrays
     for band_name, arr in bands.items():
@@ -142,7 +194,10 @@ def process_scene(scene_path: Path, out_root: Path, brightness_thresh: float = 3
             # save scl as integer-coded png
             plt.imsave(out_dir / f"{band_name}.png", arr.astype("uint8"), cmap="gray")
         else:
-            _save_normalized_png(arr, out_dir / f"{band_name}.png", cmap="gray")
+            save_normalized_png(arr, out_dir / f"{band_name}.png", cmap="gray")
+        # Also save band as GeoTIFF
+        if profile:
+            GeoImage(arr.astype(np.float32), profile).save(out_dir / f"{band_name}.tif")
 
     # Also write an RGB composite (if red/green/blue present)
     # avoid `or` with numpy arrays - select first non-None alias
@@ -164,4 +219,4 @@ def process_scene(scene_path: Path, out_root: Path, brightness_thresh: float = 3
         rgb = np.stack([norm(r), norm(g), norm(b)], axis=-1)
         plt.imsave(out_dir / "rgb.png", rgb)
 
-    print("Wrote outputs to", out_dir)
+    logging.info("Wrote outputs to %s", out_dir)

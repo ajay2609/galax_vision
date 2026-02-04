@@ -15,16 +15,17 @@ Galax Vision automates the download and processing of satellite data for a confi
 
 ### Sentinel-1 Processing
 - Reads VV and VH polarization bands from `.zip` archives
-- Converts linear scale to decibel (dB)
 - Applies Lee speckle filtering
+- Converts linear scale to decibel (dB)
 - Computes GLCM texture features (contrast, homogeneity, energy, correlation)
 - Allows windowed processing of the standard SAR Sentinel-1 images 
+- Exports png and geotiff images for input SAR image, despeckled images, features maps from GLCM 
 
 ### Sentinel-2 Processing
 - Computes NDVI (Normalised Difference Vegetation Index)
 - Cloud masking using SCL (Scene Classification Layer) when available
-- Brightness-based cloud mask fallback
-- Exports RGB composites and individual bands
+- Brightness-based cloud mask if SCL does not exist
+- Exports RGB composites and ndvi exports as geotiff images, numpy arrays and png 
 
 ## Installation
 
@@ -168,6 +169,8 @@ outputs/
         ├── band_*.npy
         └── *.png
 ```
+
+Note: all pipeline outputs listed above (PNGs, .npy arrays) are also written as GeoTIFF (`.tif`) files where applicable so they can be used directly in geospatial workflows and GIS tools.
 
 ## Project Structure
 

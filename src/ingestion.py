@@ -49,7 +49,6 @@ logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
 try:
     import asf_search as asf  # common package name
     ASF_AVAILABLE = True
-    print('import asf_search works')
 except Exception:
     try:
         import asf_search  # alternate package name
@@ -83,16 +82,25 @@ def ensure_dir(p: Path):
     return p
 
 def load_config(path: Path) -> Dict[str, Any]:
+    """
+    Load and merge a configuration file with default settings.
+
+    Args:
+        path (Path): Path to the configuration file.
+
+    Returns:
+        Dict[str, Any]: The merged configuration dictionary.
+    """
     out = deepcopy(DEFAULT_CONFIG)
 
     if not path.exists():
-        print(f"Config file {path} not found, using defaults")
+        logging.warning("Config file %s not found, using defaults", path)
         return out
 
     with open(path, "r", encoding="utf-8") as fh:
         cfg = yaml.safe_load(fh) or {}
 
-    print("Loaded config:", cfg)
+    logging.info("Loaded config: %s", cfg)
 
     # Merge top-level keys EXCEPT nested ones
     for key, value in cfg.items():
@@ -107,8 +115,8 @@ def load_config(path: Path) -> Dict[str, Any]:
     return out
 
 
-
 def build_geometry(area_cfg: Dict[str, Any]) -> Dict[str, Any]:
+    """Builds a polygon geometry from coordinates or center and delta."""
     # Accept either explicit coordinates or center + delta
     coords = area_cfg.get('coordinates')
     if coords:
@@ -128,11 +136,21 @@ def build_geometry(area_cfg: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def download_url(url: str, dst: Path) -> None:
+    """
+    Download a file from a given URL and save it to the specified destination.
+
+    Args:
+        url (str): The URL of the file to download.
+        dst (Path): The destination path where the file will be saved.
+
+    Raises:
+        requests.HTTPError: If the HTTP request fails.
+    """
     dst.parent.mkdir(parents=True, exist_ok=True)
     if dst.exists():
-        print(f"Skipping existing {dst}")
+        logging.info("Skipping existing %s", dst)
         return
-    print(f"Downloading {url} -> {dst}")
+    logging.info("Downloading %s -> %s", url, dst)
     r = requests.get(url, stream=True, timeout=60)
     r.raise_for_status()
     with open(dst, 'wb') as fh:
@@ -142,10 +160,23 @@ def download_url(url: str, dst: Path) -> None:
 
 
 def ingest_sentinel2(client: Client, geometry: Dict[str, Any], start: str, end: str, out_dir: Path):
-    print("Searching Sentinel-2 (L2A) items...")
+    """
+    Downloads Sentinel-2 (L2A) satellite imagery for a specified geometry and date range.
+
+    Args:
+        client (Client): The STAC client used to search and retrieve data.
+        geometry (Dict[str, Any]): The GeoJSON geometry defining the area of interest.
+        start (str): The start date of the search range in ISO 8601 format (YYYY-MM-DD).
+        end (str): The end date of the search range in ISO 8601 format (YYYY-MM-DD).
+        out_dir (Path): The directory where the downloaded files will be saved.
+
+    Raises:
+        Exception: If downloading any asset fails.
+    """
+    logging.info("Searching Sentinel-2 (L2A) items...")
     search = client.search(collections=[S2_COLLECTION], intersects=geometry, datetime=f"{start}/{end}")
     items = list(search.items())
-    print(f"Found {len(items)} Sentinel-2 items")
+    logging.info("Found %d Sentinel-2 items", len(items))
 
     for item in items:
         item_id = item.id.replace(':', '_')
@@ -157,15 +188,31 @@ def ingest_sentinel2(client: Client, geometry: Dict[str, Any], start: str, end: 
                 try:
                     download_url(href, out_path)
                 except Exception as e:
-                    print(f"Failed to download {href}: {e}")
+                    logging.exception("Failed to download %s", href)
 
 def ingest_sentinel1(client: Client, geometry: Dict[str, Any], start: str, end: str, out_dir: Path):
+        """
+        Ingests Sentinel-1 data for a specified time range and geographic region.
+
+        This function attempts to download Sentinel-1 GRD products using the ASF client 
+        if available, falling back to a STAC-based search and download if necessary.
+
+        Args:
+            client (Client): The STAC client for searching and downloading data.
+            geometry (Dict[str, Any]): GeoJSON geometry defining the area of interest.
+            start (str): Start date of the time range in ISO 8601 format (e.g., "YYYY-MM-DD").
+            end (str): End date of the time range in ISO 8601 format (e.g., "YYYY-MM-DD").
+            out_dir (Path): Directory where downloaded files will be saved.
+
+        Returns:
+            None
+        """
         # If ASF client is available, prefer it for Sentinel-1 because it can
         # directly search and download GRD products and often handles cloud/S3
         # endpoints more robustly than a plain HTTP downloader.
-        logging.info(f"Ingesting data from ASF for Sentinel-1 from {start} and from {end} ...")
+        logging.info("Ingesting data from ASF for Sentinel-1 from %s to %s", start, end)
         if ASF_AVAILABLE:
-            print("ASF client detected; using ASF search/download for Sentinel-1...")
+            logging.info("ASF client detected; using ASF search/download for Sentinel-1...")
             try:
                 # Build WKT polygon from geometry for ASF search
                 coords = geometry.get('coordinates', [])
@@ -175,7 +222,7 @@ def ingest_sentinel1(client: Client, geometry: Dict[str, Any], start: str, end: 
                 else:
                     polygon_wkt = None
 
-                # Use ASF search API similarly to how it appears in local helper scripts
+                # Use ASF search API
                 results = None
                 try:
                     results = asf.search(
@@ -190,26 +237,26 @@ def ingest_sentinel1(client: Client, geometry: Dict[str, Any], start: str, end: 
                     # Some ASF clients expose a simpler search signature; try a fallback
                     try:
                         results = asf.search(polygon_wkt, start=start, end=end)
-                        logging.info(f"Found {len(results)} scenes")
+                        logging.info("Found %d scenes", len(results))
                     except Exception as e:
-                        print(f"ASF search attempt failed: {e}")
+                        logging.exception("ASF search attempt failed: %s", e)
                         results = None
 
                 if results:
                     try:
                         # results may be a container with .download()
-                        print(f"ASF: found {len(results)} scenes (attempting download into {out_dir})")
+                        logging.info("ASF: found %d scenes (attempting download into %s)", len(results), out_dir)
                         out_str = str(out_dir)
                         results.download(path=out_str)
-                        print("ASF download finished (check output directory)")
+                        logging.info("ASF download finished (check output directory)")
                         return
                     except Exception as e:
-                        print(f"ASF download failed: {e}. Falling back to STAC search/download.")
+                        logging.exception("ASF download failed: %s. Falling back to STAC search/download.", e)
             except Exception as e:
-                print(f"Error while attempting ASF flow: {e}. Falling back to STAC search/download.")
+                logging.exception("Error while attempting ASF flow: %s. Falling back to STAC search/download.", e)
 
-        # Fallback: use STAC search/download as before
-        print("Searching Sentinel-1 items via STAC endpoint (STAC fallback)...")
+    # Fallback: use STAC search/download as before
+        logging.info("Searching Sentinel-1 items via STAC endpoint (STAC fallback)...")
         # Try candidate collections
         items = []
         for coll in S1_COLLECTION_CANDIDATES:
@@ -217,19 +264,19 @@ def ingest_sentinel1(client: Client, geometry: Dict[str, Any], start: str, end: 
                 search = client.search(collections=[coll], intersects=geometry, datetime=f"{start}/{end}")
                 items = list(search.items())
                 if items:
-                    print(f"Using collection {coll}, found {len(items)} items")
+                    logging.info("Using collection %s, found %d items", coll, len(items))
                     break
             except Exception:
                 continue
         if not items:
-            print("No Sentinel-1 items found via STAC. You may need to use ASF or another provider.")
+            logging.warning("No Sentinel-1 items found via STAC. You may need to use ASF or another provider.")
             return
 
         for item in items:
             item_id = item.id.replace(':', '_')
             assets = item.assets
             if not assets:
-                print(f"Item {item_id} has no assets, skipping")
+                logging.warning("Item %s has no assets, skipping", item_id)
                 continue
             for key, asset in assets.items():
                 href = asset.href
@@ -237,8 +284,8 @@ def ingest_sentinel1(client: Client, geometry: Dict[str, Any], start: str, end: 
                 fname = Path(href).name
                 out_path = out_dir / f"{item_id}_{fname}"
                 try:
-                    print('started downloading sentinel-1 data')
+                    logging.info('started downloading sentinel-1 data: %s', href)
                     download_url(href, out_path)
-                    print('download completed')
+                    logging.info('download completed: %s', out_path)
                 except Exception as e:
-                    print(f"Failed to download {href}: {e}")
+                    logging.exception("Failed to download %s", href)
